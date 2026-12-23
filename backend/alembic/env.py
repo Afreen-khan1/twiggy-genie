@@ -9,7 +9,7 @@ from alembic import context
 
 from app.core.config import settings
 from app.db.base import Base
-from app.models import Dish, Restaurant  # noqa: F401  ensures models are registered
+import app.models  # noqa: F401  ensures all models are registered with Base
 
 config = context.config
 

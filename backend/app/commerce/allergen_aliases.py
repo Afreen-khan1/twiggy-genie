@@ -59,7 +59,8 @@ _ALIAS_MAP: dict[str, str] = {
     "treenut": "tree_nut",
     "tree nut": "tree_nut",
     "tree nuts": "tree_nut",
-    "tree nuts": "tree_nut",
+    "tree_nuts": "tree_nut",
+    "treenuts": "tree_nut",
     "nuts": "tree_nut",
     "nut": "tree_nut",
     "almond": "tree_nut",
@@ -82,7 +83,6 @@ def normalize_allergen(token: str | None) -> str | None:
     if token is None:
         return None
     key = token.strip().lower().replace("-", "_").replace(" ", "_")
-    # also try the raw lowercased string for aliases with spaces
     if key in _ALIAS_MAP:
         return _ALIAS_MAP[key]
     if token.strip().lower() in _ALIAS_MAP:
@@ -120,3 +120,35 @@ def parse_csv_allergen_field(raw: str) -> list[str]:
         return []
     parts = [p.strip() for p in raw.split(";")]
     return normalize_allergen_list(parts)
+
+
+def normalize_user_allergen(token: str) -> str:
+    """Lenient normalization for user-declared allergens.
+
+    Known aliases are mapped to their canonical token. Unknown tokens are
+    kept as cleaned lowercase-underscore form so the user's declaration is
+    not lost. The safety check later compares against the dataset's canonical
+    tokens — an unknown user allergen matches nothing in dish metadata,
+    which is the honest answer when dish metadata does not cover that allergen.
+    """
+    if not token or not token.strip():
+        return ""
+    canon = normalize_allergen(token)
+    if canon is not None:
+        return canon
+    return token.strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def normalize_user_allergen_list(tokens: list[str] | None) -> list[str]:
+    """Normalize a list of user-declared allergen tokens, dedupe, sort.
+
+    Never raises on unknown tokens — user input is treated leniently.
+    """
+    if not tokens:
+        return []
+    out: set[str] = set()
+    for t in tokens:
+        n = normalize_user_allergen(t)
+        if n:
+            out.add(n)
+    return sorted(out)
