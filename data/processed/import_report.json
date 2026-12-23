@@ -1,0 +1,11 @@
+{
+  "source_dir": "C:\\Users\\anas\\dev\\twiggy-genie\\data\\raw\\twiggy_genie_v1",
+  "restaurants_imported": 0,
+  "restaurants_skipped": 120,
+  "restaurants_rejected": 0,
+  "dishes_imported": 0,
+  "dishes_skipped": 3000,
+  "dishes_rejected": 0,
+  "category_fallback_count": 0,
+  "rejected_reasons": []
+}
