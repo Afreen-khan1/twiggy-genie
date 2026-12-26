@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -7,8 +9,18 @@ from app.api.routes.eval import router as eval_router
 from app.api.routes.health import router as health_router
 from app.api.routes.me import router as me_router
 from app.core.config import settings
+from app.mcp.server import get_mcp_app, mcp
 
-app = FastAPI(title=settings.app_name)
+_MCP_APP = get_mcp_app()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -33,3 +45,9 @@ async def root() -> dict[str, str]:
         "health": "/api/health",
         "mcp": "/mcp",
     }
+
+
+# Mount MCP at root fallback AFTER all specific routes.
+# Inner FastMCP route is exactly "/mcp", so POST /mcp matches directly
+# with no redirect. The auth middleware guards /mcp paths only.
+app.mount("/", _MCP_APP)
