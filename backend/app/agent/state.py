@@ -30,5 +30,7 @@ class SessionState:
     desired_spicy: bool = False
     chosen_restaurant: str | None = None
     chosen_restaurant_name: str | None = None
+    chosen_restaurant_lat: float | None = None
+    chosen_restaurant_lng: float | None = None
     chosen_dish_id: str | None = None
     chosen_dish_name: str | None = None

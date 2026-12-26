@@ -376,7 +376,7 @@ async def test_place_order_cart_changed(mcp_user):
 async def test_place_order_extra_confirm_required(mcp_user):
     from app.mcp import tools as t
 
-    await mcp_user(diet="veg")
+    await mcp_user(diet="veg", budget=5000)
     await t.mcp_add_to_cart("D0001", 6)  # 6 x 343 = 2058 + fee + tax >= 2000
     preview = await t.mcp_preview_order()
     assert preview["requires_extra_confirm"] is True

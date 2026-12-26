@@ -441,7 +441,7 @@ async def test_place_order_cart_changed_after_preview(client):
 
 
 async def test_place_order_extra_confirm_required(client):
-    headers = await _make_user(client, diet="veg")
+    headers = await _make_user(client, diet="veg", budget=5000)
     await _add_to_cart(client, headers, "D0001", 6)  # subtotal 2058 + fee + tax ≥ 2000
 
     preview = await client.post(

@@ -1,21 +1,13 @@
-"""Deterministic rule-based planner — no LLM required.
-
-Reads the message history (user turns + tool results) and returns the next
-step. Re-invoked after each tool call until it returns an empty tool_calls
-list — at which point its `message` is the final reply.
-
-Covers:
-  * ordering from natural language ("spicy veg under 300, no peanuts")
-  * explicit confirmation gate ("yes" → place_order)
-  * track / cancel / view cart
-  * ambiguity → one clarifying question
-"""
+"""Deterministic rule-based planner — no LLM required."""
 
 from __future__ import annotations
 
+import math
 import re
 
 from app.agent.state import Plan, SessionState, ToolCall
+from app.commerce.eta import haversine_km
+from app.commerce.restaurant_service import CITY_CENTERS
 
 CONFIRM_WORDS = {
     "yes", "y", "yeah", "yep", "confirm", "ok", "okay",
@@ -23,6 +15,11 @@ CONFIRM_WORDS = {
     "go ahead", "do it", "sure", "proceed",
 }
 NEGATE_WORDS = {"no", "n", "nope", "cancel", "not now", "don't", "stop", "abort"}
+
+_MULTI_TURN_RE = re.compile(
+    r"^(make it|make that|add one more|one more|same again|another one|make\s+\d+|make it\s+\d+)\b",
+    re.IGNORECASE,
+)
 
 
 def is_confirm(msg: str) -> bool:
@@ -38,11 +35,16 @@ def _is_ambiguous(msg: str) -> bool:
     return len(words) < 3
 
 
+def _estimate_fee(profile_city: str, lat: float, lng: float) -> int:
+    center = CITY_CENTERS.get(profile_city, CITY_CENTERS["Bengaluru"])
+    dist = haversine_km(center[0], center[1], lat, lng)
+    return min(80, math.ceil(30 + 5 * dist))
+
+
 def _extract_constraints(msg: str) -> dict:
     out: dict = {}
     low = msg.lower()
 
-    # Budget: "under 300", "below ₹300", "budget 500", "max 200"
     m = re.search(
         r"(?:under|below|max|budget|upto|up to|<=|<)\s*(?:rs\.?|inr|₹)?\s*(\d+)",
         low,
@@ -50,7 +52,6 @@ def _extract_constraints(msg: str) -> dict:
     if m:
         out["budget"] = int(m.group(1))
 
-    # Cuisine
     cuisines = [
         "biryani", "chinese", "south indian", "north indian",
         "street food", "seafood", "desserts", "healthy",
@@ -72,7 +73,6 @@ def plan_fallback(
     last_tool_name: str | None = None,
     last_tool_result: dict | None = None,
 ) -> Plan:
-    """Decide the next step."""
     last_user = ""
     for m in reversed(messages):
         if m["role"] == "user":
@@ -83,6 +83,14 @@ def plan_fallback(
         return _next_after_tool(last_user, last_tool_name, last_tool_result, profile, state)
 
     msg = last_user.strip().lower()
+    user_turns = sum(1 for m in messages if m.get("role") == "user")
+
+    # First-turn multi-turn reference without context -> clarify
+    if user_turns <= 1 and _MULTI_TURN_RE.match(msg):
+        return Plan(
+            tool_calls=[],
+            message="What would you like two of? Tell me the dish or restaurant and I'll set it up.",
+        )
 
     if is_confirm(msg):
         if state.pending_confirmation_id:
@@ -163,6 +171,12 @@ def _next_after_tool(
 ) -> Plan:
     tr = tool_result or {}
 
+    if isinstance(tr, dict) and tr.get("error"):
+        return Plan(
+            tool_calls=[],
+            message=f"I couldn't complete that: {tr['error']}",
+        )
+
     if tool_name == "search_restaurants":
         rest = tr.get("restaurants") or []
         if not rest:
@@ -173,9 +187,35 @@ def _next_after_tool(
                     "Try relaxing the budget or cuisine."
                 ),
             )
-        top = max(rest, key=lambda r: r.get("rating") or 0)
+
+        budget = state.desired_budget or profile.budget or None
+        candidates = rest
+        if budget:
+            fitting = []
+            for r in candidates:
+                minp = r.get("min_safe_price")
+                if minp is None:
+                    continue
+                fee = _estimate_fee(profile.city, r["lat"], r["lng"])
+                allowed = (budget - fee) / 1.05
+                if minp <= allowed:
+                    fitting.append(r)
+            if fitting:
+                candidates = fitting
+            else:
+                return Plan(
+                    tool_calls=[],
+                    message=(
+                        f"I couldn't find a restaurant with a dish that fits within "
+                        f"₹{budget} including delivery and tax. Try a higher budget."
+                    ),
+                )
+
+        top = max(candidates, key=lambda r: r.get("rating") or 0)
         state.chosen_restaurant = top["id"]
         state.chosen_restaurant_name = top["name"]
+        state.chosen_restaurant_lat = top.get("lat")
+        state.chosen_restaurant_lng = top.get("lng")
         return Plan(
             tool_calls=[ToolCall("get_menu", {"restaurant_id": top["id"]})],
             message="",
@@ -191,10 +231,32 @@ def _next_after_tool(
                 message="That restaurant has no dishes compatible with your profile.",
             )
 
-        if state.desired_budget:
-            within = [d for d in dishes if d["price"] <= state.desired_budget]
-            if within:
-                dishes = within
+        budget = state.desired_budget or profile.budget or None
+        if budget:
+            rest_info = tr.get("restaurant") or {}
+            rlat = state.chosen_restaurant_lat if state.chosen_restaurant_lat is not None else rest_info.get("lat")
+            rlng = state.chosen_restaurant_lng if state.chosen_restaurant_lng is not None else rest_info.get("lng")
+            if rlat is not None and rlng is not None:
+                fee = _estimate_fee(profile.city, rlat, rlng)
+            else:
+                fee = 80
+
+            def _fits(d):
+                p = d["price"]
+                tax = math.ceil(0.05 * p)
+                return p + fee + tax <= budget
+
+            fitting = [d for d in dishes if _fits(d)]
+            if fitting:
+                dishes = fitting
+            else:
+                return Plan(
+                    tool_calls=[],
+                    message=(
+                        f"No dish at this restaurant fits within ₹{budget} including "
+                        f"delivery and tax. Try a higher budget or a different cuisine."
+                    ),
+                )
 
         if state.desired_spicy:
             spicy = [d for d in dishes if d.get("spice_level", 0) >= 3]
@@ -224,13 +286,13 @@ def _next_after_tool(
         rest = (tr.get("restaurant") or {}).get("name", "")
         reply = (
             f"I found {desc} from {rest}. "
-            f"Subtotal \u20b9{tr.get('subtotal')}, delivery \u20b9{tr.get('delivery_fee')}, "
-            f"tax \u20b9{tr.get('tax')}. Total \u20b9{tr.get('total')}. "
+            f"Subtotal ₹{tr.get('subtotal')}, delivery ₹{tr.get('delivery_fee')}, "
+            f"tax ₹{tr.get('tax')}. Total ₹{tr.get('total')}. "
             f"ETA ~{tr.get('eta_minutes')} min. Shall I place the order? (yes/no)"
         )
         if state.pending_extra_confirm:
             reply += (
-                " Since the total is \u20b92000 or more, "
+                " Since the total is ₹2000 or more, "
                 "please confirm again with 'yes' to proceed."
             )
         return Plan(tool_calls=[], message=reply)
@@ -268,7 +330,7 @@ def _next_after_tool(
         desc = ", ".join(f"{i['quantity']}x {i['name']}" for i in items)
         return Plan(
             tool_calls=[],
-            message=f"Your cart has {desc}. Total \u20b9{tr.get('total')}.",
+            message=f"Your cart has {desc}. Total ₹{tr.get('total')}.",
         )
 
     return Plan(tool_calls=[], message="Done.")

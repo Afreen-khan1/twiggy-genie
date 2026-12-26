@@ -118,6 +118,11 @@ async def preview_order(
     price_items = [(dish_map[i.dish_id].price, i.quantity) for i in items]
     breakdown = compute_breakdown(price_items, distance_km)
 
+    if profile.budget and breakdown.total > profile.budget:
+        raise CommerceError(
+            f"Order total \u20b9{breakdown.total} exceeds your budget \u20b9{profile.budget}."
+        )
+
     max_prep = max(dish_map[i.dish_id].prep_minutes for i in items)
     eta = order_eta_minutes(max_prep, distance_km)
 
@@ -231,6 +236,11 @@ async def place_order(
 
     price_items = [(dish_map[i.dish_id].price, i.quantity) for i in items]
     breakdown = compute_breakdown(price_items, distance_km)
+
+    if profile.budget and breakdown.total > profile.budget:
+        raise CommerceError(
+            f"Order total \u20b9{breakdown.total} exceeds your budget \u20b9{profile.budget}."
+        )
 
     if breakdown.total != conf.total_amount:
         raise CommerceError("total changed; generate a new preview")

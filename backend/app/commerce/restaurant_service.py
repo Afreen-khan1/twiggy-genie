@@ -115,6 +115,7 @@ async def search_restaurants(
                 "lat": r.lat,
                 "lng": r.lng,
                 "safe_dish_count": len(safe_dishes),
+                "min_safe_price": min(d.price for d in safe_dishes),
             }
         )
 

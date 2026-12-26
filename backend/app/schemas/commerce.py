@@ -16,6 +16,7 @@ class RestaurantSummary(BaseModel):
     lat: float
     lng: float
     safe_dish_count: int
+    min_safe_price: int = 0
 
 
 class MenuDish(BaseModel):
