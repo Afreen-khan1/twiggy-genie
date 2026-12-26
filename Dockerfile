@@ -17,9 +17,9 @@ COPY data/raw/twiggy_genie_v1/ /app/data/raw/twiggy_genie_v1/
 
 WORKDIR /app/backend
 
-EXPOSE 7860
+EXPOSE 10000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:7860/api/health || exit 1
+    CMD curl -fsS http://127.0.0.1:${PORT:-10000}/api/health || exit 1
 
-CMD ["sh", "-c", "alembic upgrade head && python scripts/ingest.py && uvicorn app.main:app --host 0.0.0.0 --port 7860"]
+CMD alembic upgrade head && python scripts/ingest.py && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}
