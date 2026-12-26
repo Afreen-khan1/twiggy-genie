@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.agent import router as agent_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.commerce import router as commerce_router
 from app.api.routes.eval import router as eval_router
@@ -35,6 +36,7 @@ app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(me_router, prefix=settings.api_prefix)
 app.include_router(eval_router, prefix=settings.api_prefix)
 app.include_router(commerce_router, prefix=settings.api_prefix)
+app.include_router(agent_router, prefix=settings.api_prefix)
 
 
 @app.get("/")
@@ -47,7 +49,4 @@ async def root() -> dict[str, str]:
     }
 
 
-# Mount MCP at root fallback AFTER all specific routes.
-# Inner FastMCP route is exactly "/mcp", so POST /mcp matches directly
-# with no redirect. The auth middleware guards /mcp paths only.
 app.mount("/", _MCP_APP)
