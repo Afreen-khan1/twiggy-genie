@@ -57,7 +57,10 @@ async def create_eval_token(
         expires_at=session_expiry(),
     )
 
-    db.add_all([user, profile, session])
+    db.add(user)
+    await db.flush()
+    db.add(profile)
+    db.add(session)
     await db.commit()
 
     return EvalTokenResponse(token=raw_token)

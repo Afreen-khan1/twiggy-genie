@@ -60,7 +60,14 @@ async def signup(
     )
     raw, sess = _create_session(user_id)
 
-    db.add_all([user, profile, sess])
+    db.add(user)
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Email already registered")
+    db.add(profile)
+    db.add(sess)
     try:
         await db.commit()
     except IntegrityError:
