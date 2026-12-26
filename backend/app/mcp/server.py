@@ -1,16 +1,41 @@
 """MCP server: FastMCP (v1 SDK) with the 8 mandatory tools."""
 from __future__ import annotations
 
+import os
+
 from mcp.server.fastmcp import FastMCP
 
 from app.mcp import tools as t
 from app.mcp.auth import MCPAuthMiddleware
 
-mcp = FastMCP(
-    "twiggy-genie",
-    streamable_http_path="/mcp",
-    stateless_http=True,
-)
+try:
+    from mcp.server.transport_security import TransportSecuritySettings
+    _has_ts = True
+except ImportError:
+    TransportSecuritySettings = None  # type: ignore
+    _has_ts = False
+
+_allowed_env = os.environ.get("MCP_ALLOWED_HOSTS", "")
+_allowed = [h.strip() for h in _allowed_env.split(",") if h.strip()]
+_local = ["localhost:*", "127.0.0.1:*", "localhost", "127.0.0.1"]
+_allowed_hosts = list(set(_local + _allowed))
+
+if _has_ts:
+    mcp = FastMCP(
+        "twiggy-genie",
+        streamable_http_path="/mcp",
+        stateless_http=True,
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=bool(_allowed),
+            allowed_hosts=_allowed_hosts,
+        ),
+    )
+else:
+    mcp = FastMCP(
+        "twiggy-genie",
+        streamable_http_path="/mcp",
+        stateless_http=True,
+    )
 
 
 @mcp.tool()

@@ -1,0 +1,12 @@
+.git/
+.gitignore
+backend/.venv/
+backend/.env
+backend/twiggy_genie.db
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/tests/
+frontend/
+docs/
+*.zip
+data/processed/eval_run.db
