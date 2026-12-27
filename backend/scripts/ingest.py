@@ -116,6 +116,19 @@ async def ingest_all(session: AsyncSession, source_dir: Path) -> dict:
         "rejected_reasons": [],
     }
 
+    # Fast path: if the database is already fully seeded, skip all loops.
+    from sqlalchemy import func
+    existing_restaurants = await session.scalar(
+        select(func.count()).select_from(Restaurant)
+    )
+    existing_dishes = await session.scalar(
+        select(func.count()).select_from(Dish)
+    )
+    if (existing_restaurants or 0) >= 120 and (existing_dishes or 0) >= 3000:
+        report["restaurants_skipped"] = existing_restaurants
+        report["dishes_skipped"] = existing_dishes
+        return report
+
     # --- restaurants -------------------------------------------------------
     r_path = source_dir / "restaurants.csv"
     with r_path.open(encoding="utf-8", newline="") as f:
