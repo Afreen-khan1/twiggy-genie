@@ -746,9 +746,7 @@ Required environment variables:
 | Order preview/confirmation | `docs/screenshots/preview.png` |
 | Order tracking | `docs/screenshots/orders.png` |
 | Tool-call trace | `docs/screenshots/tool-trace.png` |
-| MCP Inspector tools | `docs/screenshots/mcp-inspector.png` |
 
-Demo video placeholder: `docs/demo.mp4` (not currently supplied).
 
 ---
 
