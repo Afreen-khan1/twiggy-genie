@@ -735,7 +735,6 @@ Required environment variables:
 
 ## 13. Screenshots and Demo
 
-Add actual images under `docs/screenshots/` and update this table after capturing them.
 
 | Screenshot | Placeholder path |
 |---|---|
@@ -864,7 +863,7 @@ twiggy-genie/
 
 ## 18. License
 
-No explicit open-source license file is currently included in this repository. Add a `LICENSE` file before redistributing or reusing the code.
+MIT
 
 ---
 
