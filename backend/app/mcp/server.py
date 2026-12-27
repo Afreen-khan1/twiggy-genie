@@ -17,8 +17,18 @@ except ImportError:
 
 _allowed_env = os.environ.get("MCP_ALLOWED_HOSTS", "")
 _allowed = [h.strip() for h in _allowed_env.split(",") if h.strip()]
-_local = ["localhost:*", "127.0.0.1:*", "localhost", "127.0.0.1"]
-_allowed_hosts = list(set(_local + _allowed))
+
+# Exact Render hostname (wildcards like *.onrender.com are NOT matched by the SDK)
+_render_host = "twiggy-genie-api-wzs2.onrender.com"
+_defaults = [
+    "localhost",
+    "localhost:*",
+    "127.0.0.1",
+    "127.0.0.1:*",
+    _render_host,
+    f"{_render_host}:*",
+]
+_allowed_hosts = list(dict.fromkeys(_defaults + _allowed))
 
 if _has_ts:
     mcp = FastMCP(
